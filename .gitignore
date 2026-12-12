@@ -3,3 +3,11 @@
 __pycache__/
 *.mp4
 *.mov
+kart_model/runs/
+*.pt
+*.pth
+*.onnx
+kart_model/cache/
+node_modules/
+test-results/
+playwright-report/
