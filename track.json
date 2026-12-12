@@ -1,5 +1,5 @@
 {
- "_note": "Single source of truth for the track. Used by Play_Arena_Live_Track.html and kart_profile/trackmap.py. Edit the track in the page, click 'Export track.json', replace this file, then run: python3 tools/sync_defaults.py",
+ "_note": "Single source of truth for the track. Used by the page (index.html) and kart_profile/trackmap.py. Edit the track in the page, click 'Export track.json', replace this file, then run: python3 tools/sync_defaults.py",
  "pts": [
   [111,164],
   [115,211],

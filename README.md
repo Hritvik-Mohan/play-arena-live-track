@@ -4,7 +4,7 @@ Live kart positions from MegaTiming, drawn on the Play Arena track. Between timi
 
 ## Run the page
 
-Online: https://hritvik-mohan.github.io/play-arena-live-track/ (add `?demo` for simulated karts)
+Online: https://greenblueai.github.io/playarena/ (add `?demo` for simulated karts)
 
 Locally:
 
@@ -12,19 +12,20 @@ Locally:
 python3 -m http.server 8000
 ```
 
-Open http://localhost:8000/Play_Arena_Live_Track.html
+Open http://localhost:8000/
 
 - No race running → "No race on track right now". Click **Replay last session** to watch the latest race.
 - Add `?demo` to the address for simulated karts at any time.
 - **Realistic motion** switches between the video speed profile and constant speed.
 
-Double-clicking the file also works (it carries a built-in copy of the track and profile).
+Double-clicking `index.html` also works (it carries a built-in copy of the track and profile).
 
 ## What's where
 
 | Path | What |
 |---|---|
-| `Play_Arena_Live_Track.html` | The page |
+| `index.html` | The page |
+| `Play_Arena_Live_Track.html` | Redirect to `./`, so old links keep working |
 | `track.json` | Track shape, start/finish, direction: used by the page and the video tools |
 | `kart_profile/` | Speed profile from onboard video (no ML). See its README |
 | `kart_model/` | CNN that predicts lap position from one frame, trained on Stage 1's labels. See its README |
