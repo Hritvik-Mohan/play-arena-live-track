@@ -1,0 +1,846 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Play Arena – Live Track</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root {
+    --bg:#0b0b0c; --panel:#151518; --panel2:#1c1c20; --line:#2a2a2f; --text:#eee; --dim:#9c9c9c; --faint:#666;
+    --accent:#39d353; --gold:#ffd24a; --series:#338ced; --bad:#ff6b6b; --warn:#ff9f43;
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,Segoe UI,Arial,sans-serif; background:var(--bg); color:var(--text); }
+  header { position:sticky; top:0; z-index:10; padding:10px 20px; background:var(--panel); border-bottom:1px solid var(--line);
+           display:flex; flex-wrap:wrap; gap:10px 14px; align-items:center; }
+  header h1 { font-size:18px; margin:0; }
+  .spacer { flex:1; }
+  button { background:#222; color:var(--text); border:1px solid var(--line); padding:6px 12px; border-radius:6px; cursor:pointer; font-size:13px; }
+  button:hover { border-color:#555; }
+  button.active { background:var(--accent); color:#000; border-color:var(--accent); font-weight:600; }
+  .seg { display:inline-flex; gap:0; }
+  .seg button { border-radius:0; }
+  .seg button:first-child { border-radius:6px 0 0 6px; }
+  .seg button:last-child { border-radius:0 6px 6px 0; }
+  .status { color:var(--dim); font-size:12px; }
+  .err { color:var(--bad); }
+  .chip { display:inline-flex; align-items:center; gap:7px; padding:4px 11px; border-radius:14px; background:#222; font-size:13px; font-weight:600; }
+  .chip .dot { width:9px; height:9px; border-radius:50%; background:#666; }
+  .chip.live .dot { background:var(--accent); box-shadow:0 0 8px var(--accent); animation:pulse 1.2s infinite; }
+  .chip.replay .dot { background:var(--series); }
+  @keyframes pulse { 50% { opacity:.35; } }
+
+  main { padding:16px 20px 40px; max-width:1500px; margin:0 auto; }
+  .grid { display:grid; grid-template-columns:minmax(0,1fr) 450px; gap:16px; align-items:start; }
+  @media (max-width:1050px) { .grid { grid-template-columns:1fr; } }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:14px 16px; margin-bottom:16px; }
+  .card h2, .card h3 { margin:0 0 10px; font-size:15px; }
+
+  /* track */
+  .tracktop { display:flex; flex-wrap:wrap; gap:8px 22px; align-items:baseline; margin-bottom:8px; }
+  .big { font-size:26px; font-weight:700; font-variant-numeric:tabular-nums; }
+  .lbl { color:var(--dim); font-size:12px; }
+  .trackwrap { position:relative; background:#0f1a10; border-radius:10px; overflow:hidden; }
+  svg#track { display:block; width:100%; height:auto; touch-action:none; user-select:none; }
+  .banner { position:absolute; inset:auto 0 0 0; margin:12px; padding:10px 14px; background:#000c; border:1px solid #444; border-radius:10px;
+            display:flex; flex-wrap:wrap; gap:10px; align-items:center; font-size:13px; }
+  .banner[hidden] { display:none; }
+  .controls { display:flex; flex-wrap:wrap; gap:8px 14px; align-items:center; margin-top:10px; font-size:13px; }
+  .controls label { display:inline-flex; gap:6px; align-items:center; color:var(--dim); }
+  input[type=range] { accent-color:var(--accent); }
+  .replaybar { display:flex; gap:10px; align-items:center; margin-top:10px; }
+  .replaybar[hidden], .editbar[hidden] { display:none; }
+  .replaybar input[type=range] { flex:1; }
+  .replaybar .t { font-variant-numeric:tabular-nums; color:var(--dim); font-size:12px; min-width:92px; text-align:right; }
+  .editbar { margin-top:10px; padding:10px 12px; border:1px dashed #555; border-radius:10px; font-size:12px; color:var(--dim); line-height:1.6; }
+  .editbar .row { display:flex; flex-wrap:wrap; gap:8px 12px; align-items:center; margin-top:6px; }
+
+  .handle { fill:#fff; stroke:#000; stroke-width:2; cursor:grab; }
+  .handle:hover { fill:var(--gold); }
+  .hidx { fill:#fff; font-size:10px; paint-order:stroke; stroke:#000; stroke-width:3px; pointer-events:none; }
+
+  .kart { cursor:pointer; }
+  .kart circle.body { stroke:#0b0b0c; stroke-width:2.5; }
+  .kart text { font-size:11px; font-weight:800; fill:#000; text-anchor:middle; dominant-baseline:central; pointer-events:none; }
+  .kart .ring { fill:none; stroke:transparent; stroke-width:2.5; }
+  .kart.lead .ring { stroke:var(--gold); }
+  .kart.sel .ring { stroke:#fff; stroke-width:3; }
+  .kart.overdue .ring { stroke:var(--warn); stroke-dasharray:4 3; }
+  .kart.pit { opacity:.6; }
+
+  /* leaderboard */
+  table { width:100%; border-collapse:collapse; font-size:13px; }
+  th, td { padding:6px 4px; border-bottom:1px solid var(--line); text-align:left; white-space:nowrap; font-variant-numeric:tabular-nums; }
+  th { color:var(--dim); font-weight:600; font-size:11px; text-transform:uppercase; letter-spacing:.04em; }
+  #board tr.row { cursor:pointer; }
+  #board tr.row:hover td { background:#1d1d22; }
+  #board tr.sel td { background:#24242b; }
+  .badge { display:inline-block; min-width:30px; text-align:center; padding:2px 6px; border-radius:6px; font-weight:800; color:#000; }
+  .nm { max-width:100px; overflow:hidden; text-overflow:ellipsis; }
+  .pos1 td:first-child { color:var(--gold); font-weight:800; }
+  .best { color:var(--gold); }
+  .prog { width:56px; height:6px; background:#26262b; border-radius:3px; overflow:hidden; }
+  .prog i { display:block; height:100%; background:var(--series); }
+  .prog.overdue i { background:var(--warn); }
+  .st { font-size:11px; color:var(--faint); }
+  .empty { color:var(--dim); padding:24px; text-align:center; border:1px dashed var(--line); border-radius:12px; font-size:13px; }
+
+  #lapChart svg text { fill:var(--dim); font-size:11px; font-family:inherit; }
+  details > summary { cursor:pointer; color:var(--dim); font-size:13px; list-style:none; }
+  details > summary::before { content:'▸ '; }
+  details[open] > summary::before { content:'▾ '; }
+  .tbl { max-height:460px; overflow:auto; margin-top:10px; }
+  td.kartn { color:var(--gold); font-weight:700; }
+  .note { color:var(--dim); font-size:12px; line-height:1.55; max-width:950px; }
+  #tip { position:fixed; pointer-events:none; z-index:50; background:#000e; border:1px solid #444; border-radius:8px;
+         padding:7px 10px; font-size:12px; line-height:1.45; display:none; max-width:260px; }
+  #tip b { color:var(--gold); }
+</style>
+</head>
+<body>
+<header>
+  <h1>🏁 Play Arena – Live Track</h1>
+  <span class="chip" id="sessChip"><span class="dot"></span><span id="sessText">Connecting…</span></span>
+  <div class="seg">
+    <button data-mode="live" class="active">Live</button>
+    <button data-mode="replay">Replay last session</button>
+  </div>
+  <div class="spacer"></div>
+  <span class="status" id="status">Loading…</span>
+</header>
+
+<main>
+  <div class="grid">
+    <section class="card">
+      <div class="tracktop">
+        <div><div class="lbl">Session time</div><div class="big" id="clock">–</div></div>
+        <div><div class="lbl" id="lapLbl">Leader laps</div><div class="big" id="laps">–</div></div>
+        <div><div class="lbl">Fastest lap</div><div class="big" id="fastest" style="color:var(--gold)">–</div></div>
+        <div><div class="lbl">On track</div><div class="big" id="ontrack">–</div></div>
+      </div>
+      <div class="trackwrap">
+        <svg id="track" viewBox="0 0 700 360">
+          <defs>
+            <pattern id="chk" width="6" height="6" patternUnits="userSpaceOnUse">
+              <rect width="6" height="6" fill="#fff"/><rect width="3" height="3" fill="#000"/><rect x="3" y="3" width="3" height="3" fill="#000"/>
+            </pattern>
+          </defs>
+          <rect width="700" height="360" fill="#13210f"/>
+          <image id="underlay" x="0" y="0" width="700" height="360" preserveAspectRatio="xMidYMid meet"/>
+          <g id="trackLayer"></g>
+          <g id="trailLayer"></g>
+          <g id="kartLayer"></g>
+          <g id="editLayer"></g>
+        </svg>
+        <div class="banner" id="banner" hidden></div>
+      </div>
+
+      <div class="replaybar" id="replayBar" hidden>
+        <button id="playBtn">⏸</button>
+        <input type="range" id="scrub" min="0" max="1000" value="0">
+        <span class="t" id="rTime">0:00</span>
+        <div class="seg" id="speedSeg">
+          <button data-speed="1">1×</button><button data-speed="2">2×</button><button data-speed="4" class="active">4×</button><button data-speed="8">8×</button><button data-speed="16">16×</button>
+        </div>
+      </div>
+
+      <div class="controls">
+        <button id="dirBtn">Direction ⟳</button>
+        <label>Start/finish <input type="range" id="sfRange" min="0" max="1000"></label>
+        <label><input type="checkbox" id="trails" checked> Trails</label>
+        <label>Underlay <input type="range" id="imgOp" min="0" max="100"></label>
+        <button id="editBtn">✏️ Edit track</button>
+        <label title="Use the speed profile learned from video instead of constant speed"><input type="checkbox" id="profOn"> Realistic motion</label>
+        <button id="profBtn">Load speed profile</button><input type="file" id="profFile" accept=".json" hidden>
+      </div>
+
+      <div class="editbar" id="editBar" hidden>
+        <b style="color:var(--text)">Track editor.</b> Load a screenshot of the satellite view as an underlay, then drag the white points onto the
+        racing line. Click empty space to add a point, double-click a point to remove it. Use “Pick start/finish” and click where the timing loop is
+        (usually under the start gantry).
+        <div class="row">
+          <button id="loadImgBtn">Load underlay image</button><input type="file" id="imgFile" accept="image/*" hidden>
+          <button id="clearImgBtn">Remove underlay</button>
+          <button id="pickSfBtn">Pick start/finish</button>
+          <label>Track width <input type="range" id="widthRange" min="14" max="48"></label>
+          <button id="resetTrackBtn">Reset shape</button>
+          <button id="doneEditBtn" class="active">Done</button>
+        </div>
+      </div>
+    </section>
+
+    <aside class="card">
+      <h2>Leaderboard</h2>
+      <div id="board"></div>
+      <p class="st" style="margin-top:8px">Click a driver to highlight their kart. Bar = estimated progress round the current lap.</p>
+    </aside>
+  </div>
+
+  <section class="card">
+    <h3>Lap times this session</h3>
+    <div class="lbl" style="margin-bottom:6px">Each line is one driver · higher is faster · very slow laps are clipped</div>
+    <div id="lapChart"></div>
+  </section>
+
+  <details class="card" id="histBox">
+    <summary>Kart history: best lap per kart (shared with Kart Finder)</summary>
+    <div class="controls">
+      <button id="exportBtn">Export</button><button id="importBtn">Import</button><input type="file" id="importFile" accept=".json" hidden>
+      <span class="status" id="histStatus"></span>
+    </div>
+    <div class="tbl" id="histTbl"></div>
+  </details>
+
+  <p class="note">
+    <b>How positions are worked out.</b> MegaTiming only records when a kart crosses the timing loop at start/finish, so there is no GPS.
+    Between crossings each kart is placed along the track by time: seconds since its last crossing ÷ its typical lap
+    (median of its last three clean laps, or the kart's historical median before it has laid down a lap). When the next crossing arrives the
+    kart slides to the line. A kart that's later than expected waits just before the line with an orange dashed ring; one that is overdue by
+    more than ~80% of a lap moves to the pit box. In Replay every crossing is already known, so motion between crossings is exact in time
+    (with Realistic motion on, speed round the lap follows a profile learned from onboard video, slow in hairpins, fast on straights). Open with <code>?demo</code> to preview with simulated karts.
+  </p>
+</main>
+<div id="tip"></div>
+
+<script>
+/* ===================== CONFIG ===================== */
+const CUSTOMER = 175;                                   // Play Arena licence id
+const HOSTS = ['https://megatiming.se', 'https://megatimingab.se', 'https://megaracing.se'];
+const STORE_KEY = 'playarena_kart_sessions_v1';         // same store as Kart Finder, so history is shared
+const TRACK_KEY = 'playarena_track_v2';
+const LIVE_POLL = 2500, IDLE_POLL = 15000, HARVEST_MS = 60000;
+const DEFAULT_LAP = 24000;                              // typical lap here is 22–26 s
+const DEMO = new URLSearchParams(location.search).has('demo');
+const NS = 'http://www.w3.org/2000/svg';
+// Default racing line traced from the track plan (700×360 box). Use "Edit track" to refine it.
+// Route: bottom straight → big right hairpin → top lane → hairpin round the median end →
+//        inner lane → hairpin round the inner post → back left → up the diagonal → round the grass island → bottom straight
+const DEFAULT_TRACK = {
+  pts: [[111,164],[115,211],[134,240],[181,246],[236,249],[290,250],[408,258],[525,268],[583,268],[614,242],[622,179],[604,119],
+        [571,101],[486,100],[408,101],[357,103],[335,121],[345,142],[376,147],[447,147],[524,150],[552,168],[551,195],[524,207],
+        [466,207],[388,205],[322,195],[275,172],[248,129],[224,90],[189,78],[146,84],[117,117]],
+  sf: null, sfNear: [242,249], dir: 1, width: 26, pit: [450,26], img: null, imgOpacity: 0.55
+};
+const isDefaultShape = () => JSON.stringify(track.pts) === JSON.stringify(DEFAULT_TRACK.pts);
+// scenery from the plan, drawn only while the default shape is in use
+const DECOR = `
+  <path d="M173,117 L201,113 L224,137 L251,203 L174,205 L158,176 L162,129 Z" fill="#3f7a34" stroke="#d8c7a2" stroke-width="4" stroke-linejoin="round"/>
+  <path d="M400,123 L517,123 C590,123 590,232 517,232 L244,218" fill="none" stroke="#d8c7a2" stroke-width="6" stroke-linecap="round"/>
+  <path d="M501,177 L350,173" fill="none" stroke="#eee" stroke-width="3" stroke-linecap="round"/>
+  <circle cx="400" cy="120" r="8" fill="#e6dccb"/><circle cx="501" cy="178" r="7" fill="#e6dccb"/><circle cx="373" cy="130" r="4" fill="none" stroke="#e6dccb" stroke-width="2"/>`;
+// Speed profile learned from POV video (kart_profile.py): distance fraction at each 1% of lap time.
+// Steep = fast (straights), flat = slow (hairpins). Replace with "Load speed profile" when you have more footage.
+const PROFILE_KEY = 'playarena_speed_profile_v1';
+const DEFAULT_PROFILE = [0.0, 0.0117, 0.0288, 0.0519, 0.0761, 0.0993, 0.1185, 0.1337, 0.1449, 0.156, 0.1661, 0.1772, 0.1882, 0.1993, 0.2121, 0.224, 0.2335, 0.2416, 0.2485, 0.2523, 0.2556, 0.259, 0.2624, 0.2666, 0.2739, 0.2836, 0.2959, 0.309, 0.3216, 0.3311, 0.3383, 0.3429, 0.3464, 0.3507, 0.3561, 0.3666, 0.3824, 0.403, 0.426, 0.4478, 0.4646, 0.4761, 0.4828, 0.4862, 0.4895, 0.4929, 0.4965, 0.5002, 0.504, 0.5089, 0.5156, 0.5244, 0.5332, 0.5453, 0.56, 0.5741, 0.5862, 0.5984, 0.6073, 0.6131, 0.6181, 0.6234, 0.629, 0.6343, 0.6392, 0.6437, 0.6477, 0.6517, 0.6569, 0.6668, 0.6815, 0.6973, 0.7141, 0.7309, 0.7444, 0.7545, 0.7645, 0.7735, 0.7826, 0.7916, 0.801, 0.8146, 0.8299, 0.844, 0.8574, 0.8691, 0.8768, 0.883, 0.8895, 0.8963, 0.9043, 0.9124, 0.9211, 0.9338, 0.9479, 0.962, 0.9747, 0.986, 0.993, 0.997, 1.0];
+const COLORS = ['#338ced','#ff6b6b','#39d353','#c77dff','#ff9f43','#2ec4b6','#f15bb5','#9ef01a','#4cc9f0','#ffbe0b','#e76f51','#a0c4ff','#f4a261','#80ffdb'];
+
+/* ===================== HELPERS ===================== */
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const z = n => String(n).padStart(2,'0');
+const median = a => { if (!a.length) return null; const s = [...a].sort((x,y)=>x-y), h = s.length >> 1; return s.length % 2 ? s[h] : Math.round((s[h-1]+s[h])/2); };
+const quant = (a, q) => { const s = [...a].sort((x,y)=>x-y); return s[Math.min(s.length-1, Math.floor(q*(s.length-1)))]; };
+const wrap = d => { d = ((d % 1) + 1) % 1; return d > 0.5 ? d - 1 : d; };
+function fmtLap(ms) {
+  if (ms == null || !isFinite(ms)) return '–';
+  ms = Math.round(ms);
+  const m = Math.floor(ms / 60000), s = Math.floor(ms / 1000) % 60, x = ms % 1000;
+  return m ? `${m}:${z(s)}.${String(x).padStart(3,'0')}` : `${s}.${String(x).padStart(3,'0')}`;
+}
+function parseLap(str) {                                // "22:096" -> 22096 ; "1:02:345" -> 62345
+  if (!str || /-/.test(str)) return null;
+  const p = String(str).split(/[:.]/).map(Number);
+  if (p.length === 2) return p[0]*1000 + p[1];
+  if (p.length === 3) return p[0]*60000 + p[1]*1000 + p[2];
+  return null;
+}
+const fmtDur = s => { s = Math.max(0, Math.floor(s)); return `${Math.floor(s/60)}:${z(s%60)}`; };
+const fmtClock = unix => { if (!unix) return ''; const d = new Date(unix*1000); return `${z(d.getHours())}:${z(d.getMinutes())}`; };
+const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+const fmtDay = unix => { if (!unix) return ''; const d = new Date(unix*1000); return `${d.getDate()} ${MONTHS[d.getMonth()]}`; };
+function colorFor(nr) { let h = 0; for (const c of String(nr)) h = (h*31 + c.charCodeAt(0)) >>> 0; const n = parseInt(nr, 10); return COLORS[(isNaN(n) ? h : n) % COLORS.length]; }
+function setStatus(html, isErr) { $('#status').innerHTML = isErr ? `<span class="err">${html}</span>` : html; }
+
+/* ===================== API ===================== */
+async function api(path) {
+  let lastErr;
+  for (const h of HOSTS) {
+    try {
+      const sep = path.includes('?') ? '&' : '?';
+      const r = await fetch(`${h}/raas/server/${path}${sep}_=${Date.now()}`);
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      const t = await r.text();
+      return t ? JSON.parse(t) : null;
+    } catch (e) { lastErr = e; }
+  }
+  throw lastErr;
+}
+const q = (file, p) => `pull/${file}.php?customer=${CUSTOMER}&refreshcounter=0&path=${p}&refreshcounter_laps=0&refreshcounter_message=0`;
+const API = {
+  runData:  () => api(q('running', 'data')),
+  runLaps:  () => api(q('running', 'laps_data')),
+  prevData: () => api(q('prev', 'data')),
+  prevLaps: () => api(q('prev', 'laps_data')),
+};
+
+/* Turn the two MegaTiming feeds into one session object.
+   data feed: participants with nr, name, pos, lap1 (best), lastlap, lastptime (unix time of last crossing)
+   laps feed: per participant firstptime + laps [[elapsedSec, lapNo, lapMs, ...], ...] */
+function buildSession(dj, lj) {
+  const act = dj?.data?.activitys?.[0]?.activity;
+  if (!act) return null;
+  const lapActs = (lj?.laps?.activitys || []).map(a => a.activity);
+  const lapAct = lapActs.find(a => String(a.id) === String(act.id)) || null;
+  const lapMap = {};
+  for (const x of lapAct?.participants || []) lapMap[x.p.id] = x.p;
+  const drivers = (act.participants || []).map(x => x.p).map(p => {
+    const lp = lapMap[p.id];
+    const first = lp?.firstptime || p.firstptime || null;
+    const rows = (lp?.laps || []).filter(r => Array.isArray(r) && r.length <= 7 && r[1] > 0 && r[2] > 0).sort((a,b) => a[1]-b[1]);
+    const passes = [], laps = [];
+    if (first) {
+      passes.push(first);
+      let t = first;
+      for (const r of rows) { t += r[2] / 1000; passes.push(t); laps.push({ n:r[1], ms:r[2], t }); }
+    }
+    if (p.lastptime) {
+      if (!passes.length) passes.push(p.lastptime);
+      else if (Math.abs(p.lastptime - passes[passes.length-1]) > 2.5 && p.lastptime > passes[passes.length-1]) passes.push(p.lastptime);
+    }
+    return {
+      pid: p.id, nr: String(p.nr ?? '?'),
+      name: [p.fname, p.lname].filter(Boolean).join(' ').trim() || `Kart ${p.nr}`,
+      passes, laps,
+      bestApi: parseLap(p.lap1), lastApi: parseLap(p.lastlap), lapsApi: +p.laps || 0,
+    };
+  });
+  return {
+    id: act.id, heat: (act.heatname || '').trim(), status: act.status || '', start: act.start || act.date || null,
+    stop: act.stop || null, whotofinish: act.whotofinish, whentofinish: act.whentofinish, calc: act.calcresult || 'BestLap',
+    serverTime: dj.time || null, drivers,
+  };
+}
+
+/* ===================== STATE ===================== */
+let mode = 'live';
+let live = null, liveRunning = false, offSamples = [], offset = 0, lastErr = null;
+let replay = null, rT = 0, rPlaying = true, rSpeed = 4, rRange = [0, 1];
+let selected = null, showTrails = true, editing = false, pickSF = false, snapAll = true;
+let lastRows = [];
+const disp = {}, kartEls = {}, trailEls = {};
+const cur = () => mode === 'live' ? live : replay;
+const nowT = () => mode === 'live' ? Date.now()/1000 - offset : rT;
+
+/* ===================== TRACK GEOMETRY ===================== */
+let track = loadTrack();
+function loadTrack() {
+  try { const t = JSON.parse(localStorage.getItem(TRACK_KEY)); if (t && Array.isArray(t.pts) && t.pts.length >= 4) return { ...DEFAULT_TRACK, ...t }; } catch (e) {}
+  return JSON.parse(JSON.stringify(DEFAULT_TRACK));
+}
+function saveTrack() {
+  try { localStorage.setItem(TRACK_KEY, JSON.stringify(track)); }
+  catch (e) {
+    const { img, ...rest } = track;
+    try { localStorage.setItem(TRACK_KEY, JSON.stringify(rest)); setStatus('Underlay image is too large to keep after reload. Try a smaller screenshot.', true); } catch (_) {}
+  }
+}
+// closed Catmull-Rom spline through the control points
+function pathD(pts) {
+  const n = pts.length; let d = `M${pts[0][0]},${pts[0][1]}`;
+  for (let i = 0; i < n; i++) {
+    const p0 = pts[(i-1+n)%n], p1 = pts[i], p2 = pts[(i+1)%n], p3 = pts[(i+2)%n];
+    const c1 = [p1[0]+(p2[0]-p0[0])/6, p1[1]+(p2[1]-p0[1])/6], c2 = [p2[0]-(p3[0]-p1[0])/6, p2[1]-(p3[1]-p1[1])/6];
+    d += ` C${c1[0].toFixed(1)},${c1[1].toFixed(1)} ${c2[0].toFixed(1)},${c2[1].toFixed(1)} ${p2[0]},${p2[1]}`;
+  }
+  return d + 'Z';
+}
+const N = 800; let samples = [];
+function sampleTrack(d) {
+  const p = document.createElementNS(NS, 'path'); p.setAttribute('d', d);
+  $('#track').appendChild(p);
+  const L = p.getTotalLength(); samples = [];
+  for (let i = 0; i < N; i++) { const q = p.getPointAtLength(L*i/N); samples.push([q.x, q.y]); }
+  p.remove();
+}
+function pathPoint(u) {
+  u = ((u % 1) + 1) % 1; const x = u*N, i = Math.floor(x) % N, t = x - Math.floor(x);
+  const a = samples[i], b = samples[(i+1)%N];
+  return [a[0] + (b[0]-a[0])*t, a[1] + (b[1]-a[1])*t, Math.atan2(b[1]-a[1], b[0]-a[0])];
+}
+// f = fraction of a lap since the start/finish line, in the direction karts drive
+function racePoint(f) {
+  const [x, y, a] = pathPoint(track.sf + track.dir*f);
+  return [x, y, track.dir > 0 ? a : a + Math.PI];
+}
+function pitCenter() {
+  if (track.pit) return track.pit;
+  const xs = track.pts.map(p => p[0]), ys = track.pts.map(p => p[1]);
+  return [xs.reduce((a,b)=>a+b)/xs.length, ys.reduce((a,b)=>a+b)/ys.length];
+}
+function pitSlot(k) { const [cx, cy] = pitCenter(); return [cx - 65 + (k % 6)*26, cy + 10 + Math.floor(k/6)*24]; }
+
+function buildTrack() {
+  const d = pathD(track.pts), w = track.width;
+  sampleTrack(d);
+  if (track.sf == null) {                       // place start/finish at the default spot on first load
+    const [px, py] = track.sfNear || DEFAULT_TRACK.sfNear;
+    let bi = 0, bd = Infinity; samples.forEach((s,i) => { const dd = Math.hypot(s[0]-px, s[1]-py); if (dd < bd) { bd = dd; bi = i; } });
+    track.sf = bi/N; saveTrack();
+  }
+  const deg = r => r*180/Math.PI;
+  const [sx, sy, sa] = racePoint(0);
+  const arrows = [0.12, 0.37, 0.62, 0.87].map(f => { const [x, y, a] = racePoint(f);
+    return `<path transform="translate(${x.toFixed(1)},${y.toFixed(1)}) rotate(${deg(a).toFixed(1)})" d="M-4,-5 L3,0 L-4,5" fill="none" stroke="#ffffff55" stroke-width="2"/>`; }).join('');
+  const [cx, cy] = pitCenter();
+  $('#trackLayer').innerHTML = `
+    <path d="${d}" fill="none" stroke="#000" stroke-opacity=".45" stroke-width="${w+14}" stroke-linejoin="round"/>
+    <path d="${d}" fill="none" stroke="#c62828" stroke-width="${w+6}" stroke-linejoin="round"/>
+    <path d="${d}" fill="none" stroke="#eee" stroke-width="${w+6}" stroke-dasharray="7 7" stroke-linejoin="round"/>
+    <path d="${d}" fill="none" stroke="#3a3a40" stroke-width="${w}" stroke-linejoin="round"/>
+    <path d="${d}" fill="none" stroke="#ffffff1c" stroke-width="1" stroke-dasharray="6 8"/>
+    ${isDefaultShape() ? DECOR : ''}
+    ${arrows}
+    <g transform="translate(${sx.toFixed(1)},${sy.toFixed(1)}) rotate(${deg(sa).toFixed(1)})">
+      <rect x="-4" y="${-w/2-3}" width="8" height="${w+6}" fill="url(#chk)" stroke="#000" stroke-width="1"/>
+    </g>
+    <text x="${sx.toFixed(1)}" y="${(sy - w/2 - 10).toFixed(1)}" text-anchor="middle" fill="#fff" font-size="11" font-weight="700" paint-order="stroke" stroke="#000" stroke-width="3">S/F</text>
+    <rect x="${cx-82}" y="${cy-22}" width="164" height="60" rx="8" fill="#00000066" stroke="#ffffff33" stroke-dasharray="4 4"/>
+    <text x="${cx}" y="${cy-10}" text-anchor="middle" fill="#ffffff88" font-size="10" letter-spacing="1">PITS / OFF TRACK</text>`;
+  const img = $('#underlay');
+  if (track.img) { img.setAttribute('href', track.img); img.style.display = ''; } else { img.removeAttribute('href'); img.style.display = 'none'; }
+  img.setAttribute('opacity', track.imgOpacity);
+  $('#sfRange').value = Math.round(track.sf*1000);
+  $('#imgOp').value = Math.round(track.imgOpacity*100);
+  $('#widthRange').value = track.width;
+  renderEdit();
+  snapAll = true;
+}
+
+/* ===================== SPEED PROFILE ===================== */
+let profile = DEFAULT_PROFILE, useProfile = true;
+try { const p = JSON.parse(localStorage.getItem(PROFILE_KEY)); if (Array.isArray(p?.profile) && p.profile.length > 10) profile = p.profile; } catch (e) {}
+try { useProfile = localStorage.getItem(PROFILE_KEY + '_on') !== '0'; } catch (e) {}
+// time fraction of the lap -> distance fraction of the lap
+function timeToDist(f) {
+  if (!useProfile) return f;
+  const n = profile.length - 1, x = Math.max(0, Math.min(1, f))*n, i = Math.min(n-1, Math.floor(x));
+  return profile[i] + (profile[i+1] - profile[i])*(x - i);
+}
+
+/* ===================== POSITION MODEL ===================== */
+let kartMedian = {};
+function expectedMs(done, best, nr) {
+  const v = done.map(l => l.ms), b = best || (v.length ? Math.min(...v) : null);
+  const ok = b ? v.filter(ms => ms < b*1.35) : [];
+  if (ok.length) return median(ok.slice(-3));
+  return kartMedian[nr] || DEFAULT_LAP;
+}
+// laps completed by time t
+function deriveAt(d, t) {
+  const done = d.laps.filter(l => l.t <= t + 0.05);
+  if (!d.laps.length && mode === 'live' && d.bestApi) return { done, lapsDone:d.lapsApi, best:d.bestApi, last:d.lastApi };
+  return { done, lapsDone:done.length, best: done.length ? Math.min(...done.map(l => l.ms)) : null, last: done.length ? done[done.length-1].ms : null };
+}
+function kartState(d, t, sess, a) {
+  const P = d.passes;
+  if (!P.length || t < P[0] - 0.01) return { where:'pit', prog:0, label: sess.status && /finish/i.test(sess.status) ? 'Did not start' : 'Waiting', lastPass:Infinity };
+  let i = P.length - 1; while (i > 0 && P[i] > t) i--;
+  const last = P[i], since = t - last, nxt = P[i+1];
+  if (nxt != null && nxt > last) { const f = Math.min(0.999, since/(nxt - last)); return { where:'track', f, prog:f, since, lastPass:last, label:'On lap' }; }
+  const exp = expectedMs(a.done, a.best, d.nr) / 1000, p = since / exp;
+  const finished = /finish/i.test(sess.status || '');
+  if (finished) return p < 1 ? { where:'track', f:p, prog:p, since, lastPass:last, label:'In-lap' } : { where:'pit', prog:1, since, lastPass:last, label:'Finished' };
+  if (p <= 1) return { where:'track', f:p, prog:p, since, lastPass:last, label:'On lap' };
+  if (p < 1.8) return { where:'track', f:0.97 + 0.025*(1 - Math.exp(-(p-1)*4)), prog:1, since, lastPass:last, label:'Overdue', overdue:true };
+  return { where:'pit', prog:0, since, lastPass:last, label:'Stopped / pits' };
+}
+function standings(sess, t) {
+  if (!sess) return [];
+  const rows = sess.drivers.map(d => { const a = deriveAt(d, t); return { d, ...a, st: kartState(d, t, sess, a) }; });
+  const byBest = /best/i.test(sess.calc || 'BestLap');
+  rows.sort(byBest
+    ? (a,b) => (a.best ?? 1e12) - (b.best ?? 1e12) || b.lapsDone - a.lapsDone
+    : (a,b) => b.lapsDone - a.lapsDone || a.st.lastPass - b.st.lastPass);
+  const lead = rows[0]?.best;
+  rows.forEach((r,i) => { r.pos = i+1; r.gap = r.best != null && lead != null ? r.best - lead : null; });
+  return rows;
+}
+
+/* ===================== DRAW KARTS ===================== */
+function makeKart(d) {
+  const g = document.createElementNS(NS, 'g');
+  g.setAttribute('class', 'kart'); g.dataset.pid = d.pid;
+  g.innerHTML = `<circle class="ring" r="15"/><circle class="body" r="11" fill="${colorFor(d.nr)}"/><text>${esc(d.nr)}</text>`;
+  $('#kartLayer').appendChild(g);
+  const tr = document.createElementNS(NS, 'polyline');
+  tr.setAttribute('fill', 'none'); tr.setAttribute('stroke', colorFor(d.nr)); tr.setAttribute('stroke-width', '3');
+  tr.setAttribute('stroke-linecap', 'round'); tr.setAttribute('stroke-opacity', '.35');
+  $('#trailLayer').appendChild(tr);
+  kartEls[d.pid] = g; trailEls[d.pid] = tr;
+}
+function clearKarts() {
+  for (const k of Object.keys(kartEls)) { kartEls[k].remove(); trailEls[k].remove(); delete kartEls[k]; delete trailEls[k]; delete disp[k]; }
+  snapAll = true;
+}
+function drawKarts(rows, dt) {
+  const seen = new Set(), pitRows = rows.filter(r => r.st.where === 'pit');
+  for (const r of rows) {
+    const id = r.d.pid; seen.add(id);
+    if (!kartEls[id]) makeKart(r.d);
+    let ds = disp[id], tx, ty;
+    if (r.st.where === 'track') {
+      if (!ds) ds = disp[id] = { f:r.st.f, x:null, y:null, trail:[] };
+      const delta = wrap(r.st.f - ds.f);
+      if (snapAll || delta < -0.12 || Math.abs(delta) > 0.45) ds.f = r.st.f;
+      else ds.f = ((ds.f + delta*Math.min(1, dt*5)) % 1 + 1) % 1;
+      [tx, ty] = racePoint(timeToDist(ds.f));
+    } else {
+      [tx, ty] = pitSlot(pitRows.indexOf(r));
+      if (!ds) ds = disp[id] = { f:0, x:null, y:null, trail:[] };
+      ds.trail = [];
+    }
+    if (ds.x == null || snapAll) { ds.x = tx; ds.y = ty; }
+    else { const k = Math.min(1, dt*(r.st.where === 'track' ? 16 : 5)); ds.x += (tx - ds.x)*k; ds.y += (ty - ds.y)*k; }
+    if (r.st.where === 'track' && Math.hypot(tx - ds.x, ty - ds.y) < 8) {
+      const lt = ds.trail[ds.trail.length-1];
+      if (!lt || Math.hypot(lt[0]-ds.x, lt[1]-ds.y) > 3) { ds.trail.push([ds.x, ds.y]); if (ds.trail.length > 22) ds.trail.shift(); }
+      if (lt && Math.hypot(lt[0]-ds.x, lt[1]-ds.y) > 60) ds.trail = [[ds.x, ds.y]];
+    }
+    const g = kartEls[id];
+    g.setAttribute('transform', `translate(${ds.x.toFixed(1)},${ds.y.toFixed(1)})`);
+    g.setAttribute('class', 'kart' + (r.pos === 1 && r.best != null ? ' lead' : '') + (r.st.overdue ? ' overdue' : '') +
+                   (r.st.where === 'pit' ? ' pit' : '') + (selected === id ? ' sel' : ''));
+    trailEls[id].setAttribute('points', showTrails ? ds.trail.map(p => p[0].toFixed(1)+','+p[1].toFixed(1)).join(' ') : '');
+  }
+  for (const k of Object.keys(kartEls)) if (!seen.has(k) && !seen.has(+k)) { kartEls[k].remove(); trailEls[k].remove(); delete kartEls[k]; delete trailEls[k]; delete disp[k]; }
+  if (selected != null && kartEls[selected]) $('#kartLayer').appendChild(kartEls[selected]);
+  snapAll = false;
+}
+
+/* ===================== PANELS ===================== */
+function renderHeader(s, t, rows) {
+  const chip = $('#sessChip');
+  if (mode === 'replay') { chip.className = 'chip replay'; $('#sessText').textContent = s ? `REPLAY · ${s.heat}` : 'Replay'; }
+  else if (s && liveRunning) { chip.className = 'chip live'; $('#sessText').textContent = `LIVE · ${s.heat}`; }
+  else { chip.className = 'chip'; $('#sessText').textContent = lastErr ? 'Offline' : 'No race running'; }
+  const start = s ? (Math.min(s.start || Infinity, ...s.drivers.map(d => d.passes[0] || Infinity))) : null;
+  $('#clock').textContent = s && isFinite(start) && (mode === 'replay' || liveRunning) ? fmtDur(t - start) : '–';
+  const lead = rows.length ? Math.max(...rows.map(r => r.lapsDone)) : 0;
+  const lapTarget = s && /lap/i.test(s.whotofinish || '') && +s.whentofinish ? ` / ${s.whentofinish}` : '';
+  $('#laps').textContent = s ? `${lead}${lapTarget}` : '–';
+  const fb = rows.filter(r => r.best != null).map(r => r.best);
+  $('#fastest').textContent = fb.length ? fmtLap(Math.min(...fb)) : '–';
+  $('#ontrack').textContent = rows.length ? `${rows.filter(r => r.st.where === 'track').length}/${rows.length}` : '–';
+  const b = $('#banner');
+  if (mode === 'live' && !editing && (!liveRunning || lastErr)) {
+    b.hidden = false;
+    b.innerHTML = lastErr
+      ? `<span class="err">Can't reach MegaTiming (${esc(lastErr)}).</span><span class="status">If you opened this file directly and the browser blocks it, run <code>python -m http.server</code> in its folder and open it via http://localhost:8000.</span>`
+      : `<span>No race on track right now.${s ? ` Last session: <b>${esc(s.heat)}</b>${s.stop ? ` ended ${fmtClock(s.stop)}` : ''}.` : ''}</span><button id="goReplay">▶ Replay last session</button>`;
+    const gb = $('#goReplay'); if (gb) gb.onclick = () => setMode('replay');
+  } else b.hidden = true;
+}
+function renderBoard(rows) {
+  if (!rows.length) { $('#board').innerHTML = `<div class="empty">${mode === 'live' ? 'Waiting for karts…' : 'No session loaded'}</div>`; return; }
+  $('#board').innerHTML = `<table><thead><tr><th>P</th><th>Kart</th><th>Driver</th><th>L</th><th>Last</th><th>Best</th><th>Gap</th><th>Lap</th></tr></thead><tbody>${
+    rows.map(r => `<tr class="row ${r.pos===1?'pos1':''} ${selected===r.d.pid?'sel':''}" data-pid="${esc(r.d.pid)}">
+      <td>${r.pos}</td>
+      <td><span class="badge" style="background:${colorFor(r.d.nr)}">${esc(r.d.nr)}</span></td>
+      <td class="nm" title="${esc(r.d.name)}">${esc(r.d.name)}</td>
+      <td>${r.lapsDone}</td>
+      <td>${fmtLap(r.last)}</td>
+      <td class="${r.pos===1?'best':''}">${fmtLap(r.best)}</td>
+      <td class="st">${r.gap == null ? '' : r.gap === 0 ? '—' : '+' + (r.gap/1000).toFixed(3)}</td>
+      <td><div class="prog ${r.st.overdue?'overdue':''}"><i style="width:${(Math.min(1, r.st.prog||0)*100).toFixed(0)}%"></i></div>
+          <div class="st">${r.st.label}${r.st.since != null && r.st.where === 'track' ? ' · ' + r.st.since.toFixed(1) + 's' : ''}</div></td>
+    </tr>`).join('')}</tbody></table>`;
+}
+$('#board').addEventListener('pointerdown', e => {
+  const tr = e.target.closest('tr[data-pid]'); if (!tr) return;
+  const pid = lastRows.find(r => String(r.d.pid) === tr.dataset.pid)?.d.pid;
+  selected = selected === pid ? null : pid; lastChartKey = '';
+});
+$('#kartLayer').addEventListener('pointerdown', e => {
+  const g = e.target.closest('.kart'); if (!g || editing) return;
+  const pid = lastRows.find(r => String(r.d.pid) === g.dataset.pid)?.d.pid;
+  selected = selected === pid ? null : pid; lastChartKey = '';
+});
+
+let lastChartKey = '';
+function niceStep(range, target) { const raw = range/target, p = Math.pow(10, Math.floor(Math.log10(raw))), n = raw/p; return (n < 1.5 ? 1 : n < 3 ? 2 : n < 7 ? 5 : 10)*p; }
+function renderLapChart(rows) {
+  const el = $('#lapChart'), w = Math.max(320, el.clientWidth || 700);
+  const series = rows.filter(r => r.done.length);
+  const key = series.map(r => r.d.pid + ':' + r.done.length).join('|') + '|' + selected + '|' + w;
+  if (key === lastChartKey) return; lastChartKey = key;
+  if (!series.length) { el.innerHTML = '<div class="status">Lap times show up here once karts complete laps.</div>'; return; }
+  const h = 230, pl = 52, pr = 14, pt = 10, pb = 28;
+  const all = series.flatMap(r => r.done.map(l => l.ms));
+  const lo = Math.min(...all), hi = Math.max(lo + 800, quant(all, 0.9)*1.04);
+  const maxN = Math.max(...series.map(r => r.done[r.done.length-1].n), 2);
+  const X = n => pl + (w-pl-pr)*(n-1)/(maxN-1), Y = ms => pt + (h-pt-pb)*(Math.min(ms, hi) - lo)/(hi - lo);
+  let g = '';
+  const step = Math.max(100, niceStep(hi - lo, 4));
+  for (let v = Math.ceil(lo/step)*step; v <= hi; v += step) g += `<line x1="${pl}" x2="${w-pr}" y1="${Y(v)}" y2="${Y(v)}" stroke="#2a2a2f"/><text x="${pl-6}" y="${Y(v)+4}" text-anchor="end">${(v/1000).toFixed(step < 1000 ? 1 : 0)}s</text>`;
+  const xs = Math.max(1, Math.ceil(maxN/14));
+  for (let n = 1; n <= maxN; n += xs) g += `<text x="${X(n)}" y="${h-8}" text-anchor="middle">${n}</text>`;
+  g += `<text x="${pl-12}" y="${h-8}" text-anchor="end">Lap</text>`;
+  const ordered = [...series].sort((a,b) => (a.d.pid === selected) - (b.d.pid === selected));
+  for (const r of ordered) {
+    const sel = selected === r.d.pid, dim = selected != null && !sel, c = colorFor(r.d.nr);
+    const pts = r.done.map(l => `${X(l.n).toFixed(1)},${Y(l.ms).toFixed(1)}`).join(' ');
+    g += `<polyline points="${pts}" fill="none" stroke="${c}" stroke-width="${sel ? 3 : 1.6}" stroke-opacity="${dim ? .2 : .9}" stroke-linejoin="round"/>`;
+    g += r.done.map(l => `<circle cx="${X(l.n).toFixed(1)}" cy="${Y(l.ms).toFixed(1)}" r="${sel ? 3.5 : 2.5}" fill="${c}" fill-opacity="${dim ? .2 : 1}" data-tip="${esc(`<b>#${esc(r.d.nr)} · ${fmtLap(l.ms)}</b><br>${esc(r.d.name)} · lap ${l.n}`)}"/>`).join('');
+  }
+  el.innerHTML = `<svg viewBox="0 0 ${w} ${h}" width="100%" height="${h}">${g}</svg>`;
+}
+
+/* ===================== HISTORY (shared with Kart Finder) ===================== */
+let store = {};
+if (!DEMO) { try { store = JSON.parse(localStorage.getItem(STORE_KEY) || '{}'); } catch (e) { store = {}; } }
+function saveStore() { if (DEMO) return; try { localStorage.setItem(STORE_KEY, JSON.stringify(store)); } catch (e) {} }
+function addToStore(s) {
+  if (!s || !s.id || String(s.id).startsWith('demo')) return;
+  store[s.id] = { id:s.id, heat:s.heat, start:s.start, status:s.status, drivers: s.drivers.map(d => ({
+    pid:d.pid, name:d.name, nr:d.nr, best: d.laps.length ? Math.min(...d.laps.map(l => l.ms)) : d.bestApi,
+    laps: d.laps.map(l => ({ lap:l.n, ms:l.ms, t:Math.round(l.t) })) })) };
+}
+function historyByKart() {
+  const k = {};
+  for (const s of Object.values(store)) for (const d of s.drivers || []) {
+    if (d.nr == null || d.nr === '') continue;
+    const ms = (d.laps || []).map(l => l.ms).filter(Boolean); if (!ms.length && d.best) ms.push(d.best);
+    if (!ms.length) continue;
+    const r = k[d.nr] = k[d.nr] || { nr:String(d.nr), all:[], sessions:new Set(), best:Infinity, by:'', when:0, last:0 };
+    r.all.push(...ms); r.sessions.add(s.id); r.last = Math.max(r.last, s.start || 0);
+    const b = Math.min(...ms); if (b < r.best) { r.best = b; r.by = d.name; r.when = s.start; }
+  }
+  return Object.values(k).map(r => ({ ...r, median: median(r.all.filter(ms => ms < r.best*1.35)), used: r.sessions.size })).sort((a,b) => a.best - b.best);
+}
+function refreshHistory() {
+  const list = historyByKart();
+  kartMedian = Object.fromEntries(list.map(r => [r.nr, r.median]));
+  $('#histStatus').textContent = `${Object.keys(store).length} sessions stored`;
+  $('#histTbl').innerHTML = list.length ? `<table><thead><tr><th>#</th><th>Kart</th><th>Best lap</th><th>Typical</th><th>Set by</th><th>Date</th><th>Used</th><th>Last used</th></tr></thead><tbody>${
+    list.map((r,i) => `<tr><td>${i+1}</td><td class="kartn">#${esc(r.nr)}</td><td>${fmtLap(r.best)}</td><td>${fmtLap(r.median)}</td><td>${esc(r.by)}</td><td>${fmtDay(r.when)}</td><td>${r.used}×</td><td>${fmtDay(r.last)}</td></tr>`).join('')
+  }</tbody></table>` : '<div class="status">Nothing stored yet. Sessions are saved automatically while this page is open.</div>';
+}
+async function harvest() {
+  if (DEMO) return;
+  try {
+    const [d, l] = await Promise.all([API.prevData(), API.prevLaps().catch(() => null)]);
+    addToStore(buildSession(d, l));
+    if (live) addToStore(live);
+    saveStore(); refreshHistory();
+  } catch (e) {}
+}
+$('#exportBtn').onclick = () => {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(store, null, 1)], { type:'application/json' }));
+  a.download = `kart_history_${new Date().toISOString().slice(0,10)}.json`; a.click();
+};
+$('#importBtn').onclick = () => $('#importFile').click();
+$('#importFile').onchange = async e => {
+  const f = e.target.files[0]; if (!f) return;
+  try { Object.assign(store, JSON.parse(await f.text())); saveStore(); refreshHistory(); }
+  catch (err) { $('#histStatus').innerHTML = '<span class="err">Invalid file</span>'; }
+};
+
+/* ===================== DEMO DATA (?demo) ===================== */
+function rng(seed) { return () => { seed = (seed*1664525 + 1013904223) >>> 0; return seed/4294967296; }; }
+function demoSession(start, endT, finished) {
+  const names = ['Arjun M','Priya S','Rohan I','Sneha R','Kabir S','Ananya D','Vikram N','Isha K','Dev P'];
+  const nrs = [3,7,12,5,9,1,14,8,11];
+  const drivers = names.map((nm, i) => {
+    const r = rng(i*7919 + Math.floor(start)), pace = 22300 + i*350 + r()*600;
+    const first = start + 6 + i*1.6, passes = [first], laps = [];
+    let t = first;
+    for (let n = 1; n < 80; n++) {
+      const ms = Math.round(pace + r()*900 + (n === 1 ? 1500 : 0) + (r() < .06 ? 5000 : 0));
+      if (t + ms/1000 > endT) break;
+      t += ms/1000; passes.push(t); laps.push({ n, ms, t });
+    }
+    return { pid:'demo'+i, nr:String(nrs[i]), name:nm, passes, laps, bestApi:null, lastApi:null, lapsApi:0 };
+  });
+  return { id:'demo-'+Math.floor(start), heat: finished ? 'Demo heat (finished)' : 'Demo heat', status: finished ? 'Finished' : 'Running',
+           start, stop: finished ? endT : null, whotofinish:'Time', whentofinish:'', calc:'BestLap', serverTime:null, drivers };
+}
+let demoStart = Date.now()/1000 - 25;
+
+/* ===================== LOADING ===================== */
+let pollTimer;
+async function pollLive() {
+  clearTimeout(pollTimer);
+  if (DEMO) {
+    const now = Date.now()/1000;
+    if (now - demoStart > 480) { demoStart = now; clearKarts(); }
+    live = demoSession(demoStart, now, false); liveRunning = true; offset = 0; lastErr = null;
+    setStatus(`Demo data · remove <code>?demo</code> for live`);
+    pollTimer = setTimeout(pollLive, LIVE_POLL); return;
+  }
+  try {
+    const [d, l] = await Promise.all([API.runData(), API.runLaps().catch(() => null)]);
+    lastErr = null;
+    const local = Date.now()/1000;
+    if (d?.time) { offSamples.push(local - d.time); if (offSamples.length > 20) offSamples.shift(); offset = Math.min(...offSamples); }
+    const s = buildSession(d, l);
+    if (s) {
+      if (live && live.id !== s.id) clearKarts();
+      live = s; liveRunning = !/finish/i.test(s.status || '');
+      // never let a crossing sit in the future because of clock drift
+      const maxPass = Math.max(0, ...s.drivers.map(x => x.passes[x.passes.length-1] || 0));
+      if (maxPass && local - offset < maxPass) offset = local - maxPass;
+    } else {
+      liveRunning = false;
+      if (!live) { const [pd, pl] = await Promise.all([API.prevData(), API.prevLaps().catch(() => null)]); live = buildSession(pd, pl); }
+    }
+    setStatus(`Updated ${new Date().toLocaleTimeString()}${liveRunning ? ' · every 2.5 s' : ''}`);
+  } catch (e) {
+    lastErr = e.message || String(e);
+    setStatus('Connection problem', true);
+  }
+  pollTimer = setTimeout(pollLive, liveRunning ? LIVE_POLL : IDLE_POLL);
+}
+async function loadReplay() {
+  setStatus('Loading last session…');
+  let s = null;
+  try {
+    if (DEMO) { const st = Date.now()/1000 - 600; s = demoSession(st, st + 300, true); }
+    else { const [d, l] = await Promise.all([API.prevData(), API.prevLaps().catch(() => null)]); s = buildSession(d, l); }
+  } catch (e) { setStatus(`Could not load last session (${esc(e.message)})`, true); return; }
+  if (!s) { setStatus('No previous session found', true); return; }
+  const firsts = s.drivers.map(d => d.passes[0]).filter(Boolean), lasts = s.drivers.map(d => d.passes[d.passes.length-1]).filter(Boolean);
+  if (!firsts.length) { setStatus('Last session has no lap data to replay', true); return; }
+  replay = s;
+  rRange = [Math.min(...firsts) - 6, Math.max(...lasts) + 30];
+  rT = rRange[0]; rPlaying = true; clearKarts(); lastChartKey = ''; updPlay();
+  setStatus(`Replaying ${esc(s.heat)}${s.start ? ` from ${fmtDay(s.start)} ${fmtClock(s.start)}` : ''}`);
+}
+function setMode(m) {
+  mode = m; clearKarts(); lastChartKey = '';
+  document.querySelectorAll('[data-mode]').forEach(b => b.classList.toggle('active', b.dataset.mode === m));
+  $('#replayBar').hidden = m !== 'replay';
+  if (m === 'replay') loadReplay(); else pollLive();
+}
+document.querySelectorAll('[data-mode]').forEach(b => b.onclick = () => setMode(b.dataset.mode));
+
+/* ===================== REPLAY CONTROLS ===================== */
+function updPlay() { $('#playBtn').textContent = rPlaying ? '⏸' : '▶'; }
+$('#playBtn').onclick = () => { if (!rPlaying && rT >= rRange[1] - 0.1) { rT = rRange[0]; clearKarts(); } rPlaying = !rPlaying; updPlay(); };
+$('#scrub').oninput = e => { rT = rRange[0] + (rRange[1]-rRange[0])*e.target.value/1000; snapAll = true; for (const k in disp) disp[k].trail = []; };
+document.querySelectorAll('[data-speed]').forEach(b => b.onclick = () => {
+  document.querySelectorAll('[data-speed]').forEach(x => x.classList.remove('active')); b.classList.add('active'); rSpeed = +b.dataset.speed; });
+
+/* ===================== TRACK CONTROLS + EDITOR ===================== */
+$('#dirBtn').onclick = () => { track.dir *= -1; saveTrack(); buildTrack(); };
+$('#sfRange').oninput = e => { track.sf = e.target.value/1000; saveTrack(); buildTrack(); };
+$('#imgOp').oninput = e => { track.imgOpacity = e.target.value/100; $('#underlay').setAttribute('opacity', track.imgOpacity); saveTrack(); };
+$('#widthRange').oninput = e => { track.width = +e.target.value; saveTrack(); buildTrack(); };
+$('#trails').onchange = e => showTrails = e.target.checked;
+$('#profOn').checked = useProfile;
+$('#profOn').onchange = e => { useProfile = e.target.checked; try { localStorage.setItem(PROFILE_KEY + '_on', useProfile ? '1' : '0'); } catch (_) {} };
+$('#profBtn').onclick = () => $('#profFile').click();
+$('#profFile').onchange = async e => {
+  const f = e.target.files[0]; if (!f) return;
+  try {
+    const p = JSON.parse(await f.text());
+    if (!Array.isArray(p.profile) || p.profile.length < 11) throw new Error('no profile array');
+    profile = p.profile; localStorage.setItem(PROFILE_KEY, JSON.stringify(p));
+    setStatus(`Speed profile loaded (${esc(p.source || f.name)})`);
+  } catch (err) { setStatus('Invalid speed profile file', true); }
+};
+$('#editBtn').onclick = () => { editing = !editing; $('#editBar').hidden = !editing; renderEdit(); };
+$('#doneEditBtn').onclick = () => { editing = false; pickSF = false; $('#editBar').hidden = true; saveTrack(); renderEdit(); };
+$('#resetTrackBtn').onclick = () => { const { img, imgOpacity } = track; track = { ...JSON.parse(JSON.stringify(DEFAULT_TRACK)), img, imgOpacity }; saveTrack(); buildTrack(); };
+$('#loadImgBtn').onclick = () => $('#imgFile').click();
+$('#clearImgBtn').onclick = () => { track.img = null; saveTrack(); buildTrack(); };
+$('#imgFile').onchange = e => {
+  const f = e.target.files[0]; if (!f) return;
+  const fr = new FileReader();
+  fr.onload = () => { track.img = fr.result; if (track.imgOpacity < .2) track.imgOpacity = .55; saveTrack(); buildTrack(); };
+  fr.readAsDataURL(f);
+};
+$('#pickSfBtn').onclick = () => { pickSF = true; $('#pickSfBtn').classList.add('active'); };
+
+function renderEdit() {
+  $('#editLayer').innerHTML = editing ? track.pts.map((p,i) =>
+    `<circle class="handle" data-i="${i}" cx="${p[0]}" cy="${p[1]}" r="7"/><text class="hidx" x="${p[0]+9}" y="${p[1]-9}">${i+1}</text>`).join('') : '';
+}
+const svg = $('#track');
+function svgPt(e) { const p = svg.createSVGPoint(); p.x = e.clientX; p.y = e.clientY; const r = p.matrixTransform(svg.getScreenCTM().inverse()); return [Math.round(r.x), Math.round(r.y)]; }
+function segDist(p, a, b) {
+  const dx = b[0]-a[0], dy = b[1]-a[1], L = dx*dx + dy*dy || 1;
+  const t = Math.max(0, Math.min(1, ((p[0]-a[0])*dx + (p[1]-a[1])*dy)/L));
+  return Math.hypot(p[0] - a[0] - t*dx, p[1] - a[1] - t*dy);
+}
+let drag = null;
+svg.addEventListener('pointerdown', e => {
+  if (!editing) return;
+  const p = svgPt(e);
+  if (pickSF) {
+    let bi = 0, bd = Infinity; samples.forEach((s,i) => { const d = Math.hypot(s[0]-p[0], s[1]-p[1]); if (d < bd) { bd = d; bi = i; } });
+    track.sf = bi/N; pickSF = false; $('#pickSfBtn').classList.remove('active'); saveTrack(); buildTrack(); return;
+  }
+  const h = e.target.closest('.handle');
+  if (h) { drag = +h.dataset.i; svg.setPointerCapture(e.pointerId); return; }
+  let bi = 0, bd = Infinity; const n = track.pts.length;
+  for (let i = 0; i < n; i++) { const d = segDist(p, track.pts[i], track.pts[(i+1)%n]); if (d < bd) { bd = d; bi = i; } }
+  track.pts.splice(bi+1, 0, p); saveTrack(); buildTrack();
+});
+svg.addEventListener('pointermove', e => {
+  if (drag == null) return;
+  track.pts[drag] = svgPt(e); buildTrack();
+});
+svg.addEventListener('pointerup', () => { if (drag != null) { drag = null; saveTrack(); } });
+svg.addEventListener('dblclick', e => {
+  const h = e.target.closest('.handle'); if (!h || track.pts.length <= 4) return;
+  track.pts.splice(+h.dataset.i, 1); saveTrack(); buildTrack();
+});
+
+/* ===================== TOOLTIP ===================== */
+const tip = $('#tip');
+document.addEventListener('mousemove', e => {
+  let html = null;
+  const k = e.target.closest('.kart');
+  if (k && !editing) {
+    const r = lastRows.find(x => String(x.d.pid) === k.dataset.pid);
+    if (r) html = `<b>Kart #${esc(r.d.nr)} · P${r.pos}</b><br>${esc(r.d.name)}<br>Laps ${r.lapsDone} · last ${fmtLap(r.last)} · best ${fmtLap(r.best)}<br>${r.st.label}${r.st.since != null ? ` · ${r.st.since.toFixed(1)} s since line` : ''}`;
+  } else { const el = e.target.closest('[data-tip]'); if (el) html = el.getAttribute('data-tip'); }
+  if (!html) { tip.style.display = 'none'; return; }
+  tip.innerHTML = html; tip.style.display = 'block';
+  const r = tip.getBoundingClientRect();
+  tip.style.left = Math.min(e.clientX + 14, innerWidth - r.width - 8) + 'px';
+  tip.style.top = (e.clientY + 16 + r.height > innerHeight ? e.clientY - r.height - 10 : e.clientY + 16) + 'px';
+});
+
+/* ===================== MAIN LOOP ===================== */
+let lastFrame = performance.now(), lastPanel = 0;
+function frame(now) {
+  const dt = Math.min(0.1, (now - lastFrame)/1000); lastFrame = now;
+  if (mode === 'replay' && replay && rPlaying) {
+    rT += dt*rSpeed;
+    if (rT >= rRange[1]) { rT = rRange[1]; rPlaying = false; updPlay(); }
+  }
+  const s = cur(), t = nowT();
+  const rows = standings(s, t); lastRows = rows;
+  drawKarts(rows, dt);
+  if (now - lastPanel > 250) {
+    lastPanel = now;
+    renderHeader(s, t, rows); renderBoard(rows); renderLapChart(rows);
+    if (mode === 'replay' && replay) {
+      $('#scrub').value = Math.round(1000*(rT - rRange[0])/(rRange[1] - rRange[0]));
+      $('#rTime').textContent = `${fmtDur(rT - rRange[0])} / ${fmtDur(rRange[1] - rRange[0])}`;
+    }
+  }
+  requestAnimationFrame(frame);
+}
+let rz; addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { lastChartKey = ''; }, 150); });
+
+buildTrack();
+refreshHistory();
+pollLive();
+harvest(); setInterval(harvest, HARVEST_MS);
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
