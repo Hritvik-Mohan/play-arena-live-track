@@ -4,6 +4,10 @@ Live kart positions from MegaTiming, drawn on the Play Arena track. The speed pr
 
 ## Run the page
 
+Online: https://hritvik-mohan.github.io/play-arena-live-track/ (add `?demo` for simulated karts)
+
+Locally:
+
 ```bash
 python3 -m http.server 8000
 ```
